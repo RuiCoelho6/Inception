@@ -1,0 +1,3 @@
+[mysqld]
+# allow connections from any IP address, not just localhost
+bind-address = 0.0.0.0

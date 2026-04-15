@@ -1,0 +1,99 @@
+services:
+
+  # our mariadb database container
+  mariadb:
+    build: requirements/mariadb
+    container_name: mariadb
+    restart: on-failure
+    environment:
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+    secrets:
+      - db_password
+      - db_root_password
+    # persist the database files to the host machine
+    volumes:
+      - mariadb:/var/lib/mysql
+    networks:
+      - inception
+
+  # our wordpress + php-fpm container
+  wordpress:
+    build: requirements/wordpress
+    container_name: wordpress
+    restart: on-failure
+    depends_on:
+      - mariadb
+    environment:
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+      - DOMAIN_NAME=${DOMAIN_NAME}
+      - WP_ADMIN_USER=${WP_ADMIN_USER}
+      - WP_ADMIN_PASSWORD=${WP_ADMIN_PASSWORD}
+      - WP_ADMIN_EMAIL=${WP_ADMIN_EMAIL}
+      - WP_USER=${WP_USER}
+      - WP_USER_PASSWORD=${WP_USER_PASSWORD}
+      - WP_USER_EMAIL=${WP_USER_EMAIL}
+    secrets:
+      - db_password
+      - credentials
+    # share wordpress files with nginx via this volume
+    volumes:
+      - wordpress:/var/www/wordpress
+    networks:
+      - inception
+
+  # our nginx web server container
+  nginx:
+    build: requirements/nginx
+    container_name: nginx
+    restart: on-failure
+    # nginx needs wordpress to be running before it starts
+    depends_on:
+      - wordpress
+    environment:
+      - DOMAIN_NAME=${DOMAIN_NAME}
+    # map port 443 on the host to port 443 in the container
+    # this is the only port exposed to the outside world
+    ports:
+      - "443:443"
+    # nginx needs to read wordpress files directly from this volume
+    volumes:
+      - wordpress:/var/www/wordpress
+    networks:
+      - inception
+
+# define where the secret files are
+secrets:
+  db_password:
+    file: ../secrets/db_password.txt
+  db_root_password:
+    file: ../secrets/db_root_password.txt
+  credentials:
+    file: ../secrets/credentials.txt
+
+# our private network connecting all containers
+networks:
+  inception:
+    driver: bridge
+
+# named volumes for persistent storage
+volumes:
+  # stores the wordpress database
+  mariadb:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /home/rpires-c/data/mariadb
+
+  # stores the wordpress website files
+  wordpress:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /home/rpires-c/data/wordpress
